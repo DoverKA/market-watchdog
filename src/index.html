@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>全网实时盯盘台</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0a0f;--bg2:#111118;--bg3:#1a1a24;--bg4:#22222e;
+  --border:#2a2a38;--border2:#3a3a4e;
+  --text:#e8e8f0;--text2:#9090a8;--text3:#60607a;
+  --up:#22c55e;--down:#ef4444;--warn:#f59e0b;
+  --blue:#3b82f6;--radius:6px;
+  --font:'JetBrains Mono','Fira Code','Consolas',monospace;
+}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font-family:var(--font);font-size:12px}
+.app{display:flex;flex-direction:column;height:100vh}
+.header{display:flex;align-items:center;justify-content:space-between;padding:10px 18px;
+  border-bottom:1px solid var(--border);background:var(--bg2);flex-shrink:0;
+  -webkit-app-region:drag}
+.header *{-webkit-app-region:no-drag}
+.logo{font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;
+  background:var(--up);margin-right:7px;animation:blink 1.4s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+.header-right{display:flex;align-items:center;gap:12px}
+.clock{font-size:11px;color:var(--text2)}
+.src-bar{display:flex;gap:5px;flex-wrap:wrap}
+.chip{font-size:10px;padding:2px 8px;border-radius:3px;border:1px solid var(--border2);color:var(--text3)}
+.chip.ok{border-color:var(--up);color:var(--up)}
+.chip.err{border-color:var(--down);color:var(--down)}
+.chip.loading{border-color:var(--warn);color:var(--warn)}
+.tabs{display:flex;border-bottom:1px solid var(--border);background:var(--bg2);flex-shrink:0;overflow-x:auto}
+.tab{font-size:11px;padding:9px 16px;cursor:pointer;background:transparent;color:var(--text2);
+  border:none;border-bottom:2px solid transparent;white-space:nowrap;font-family:var(--font)}
+.tab:hover{color:var(--text);background:var(--bg3)}
+.tab.active{color:var(--text);border-bottom-color:var(--blue)}
+.content{flex:1;overflow-y:auto;padding:14px 18px}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+.stats-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.stat-card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:10px 13px}
+.stat-label{font-size:9px;color:var(--text3);letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}
+.stat-val{font-size:18px;font-weight:700}
+.stat-sub{font-size:10px;margin-top:2px;color:var(--text2)}
+.up{color:var(--up)}.down{color:var(--down)}.muted{color:var(--text2)}
+.toolbar{display:flex;align-items:center;gap:7px;margin-bottom:10px;flex-wrap:wrap}
+.btn{font-size:11px;padding:5px 12px;border-radius:4px;border:1px solid var(--border2);
+  cursor:pointer;background:transparent;color:var(--text);font-family:var(--font)}
+.btn:hover{background:var(--bg3)}
+.btn.green{border-color:var(--up);color:var(--up)}
+select.sel{font-size:11px;padding:4px 8px;border-radius:4px;border:1px solid var(--border2);
+  background:var(--bg3);color:var(--text);font-family:var(--font);cursor:pointer}
+.ref-lbl{font-size:10px;color:var(--text3)}
+.add-form{display:none;background:var(--bg3);border:1px solid var(--border);
+  border-radius:var(--radius);padding:12px;margin-bottom:10px}
+.add-form.open{display:block}
+.add-form input{background:var(--bg);border:1px solid var(--border2);border-radius:4px;
+  padding:5px 9px;font-size:11px;font-family:var(--font);color:var(--text);height:28px;outline:none}
+.add-form input:focus{border-color:var(--blue)}
+.input-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:8px}
+.input-label{font-size:10px;color:var(--text2);min-width:60px}
+.alerts-box{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.alert-chip{font-size:10px;padding:2px 8px;border-radius:12px;
+  background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3);
+  color:var(--warn);display:flex;align-items:center;gap:4px}
+.del-btn{cursor:pointer;color:var(--text3);background:none;border:none;font-size:13px;line-height:1}
+.del-btn:hover{color:var(--down)}
+.hint{font-size:10px;color:var(--text3);margin-top:5px;line-height:1.7}
+.table-wrap{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin-bottom:14px}
+table{width:100%;border-collapse:collapse;font-size:11px}
+thead th{font-size:9px;text-transform:uppercase;letter-spacing:.07em;color:var(--text3);
+  padding:7px 11px;text-align:right;border-bottom:1px solid var(--border);
+  background:var(--bg3);font-weight:500;white-space:nowrap}
+thead th:first-child{text-align:left}
+tbody td{padding:8px 11px;border-bottom:1px solid var(--border);text-align:right;color:var(--text);white-space:nowrap}
+tbody td:first-child{text-align:left}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:var(--bg3)}
+.sym{font-weight:700;font-size:12px}
+.sub{font-size:9px;color:var(--text3);margin-top:1px}
+.loading-row td{color:var(--text3);text-align:center!important;padding:22px;line-height:2}
+@keyframes flashup{0%{background:rgba(34,197,94,.2)}100%{background:transparent}}
+@keyframes flashdown{0%{background:rgba(239,68,68,.2)}100%{background:transparent}}
+.fu td{animation:flashup .6s}.fd td{animation:flashdown .6s}
+.spark{width:72px;height:26px;vertical-align:middle}
+.abadge{font-size:9px;padding:2px 6px;border-radius:3px;
+  background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3);color:var(--warn)}
+.fired{background:rgba(239,68,68,.15);border-color:var(--down);color:var(--down);animation:pulse2 .8s infinite}
+@keyframes pulse2{0%,100%{opacity:1}50%{opacity:.4}}
+.heatmap{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin-bottom:14px}
+.hm-cell{border-radius:5px;padding:9px 5px;text-align:center}
+.hm-sym{font-size:11px;font-weight:700}
+.hm-pct{font-size:11px;margin-top:1px}
+.sec-title{font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);margin-bottom:8px;margin-top:14px}
+.toast-wrap{position:fixed;top:14px;right:14px;display:flex;flex-direction:column;gap:6px;z-index:9999}
+.toast{font-size:11px;padding:9px 14px;border-radius:5px;background:var(--bg4);
+  border:1px solid var(--border2);color:var(--text);max-width:320px;animation:slidein .25s ease}
+.toast.alert-toast{border-color:var(--warn);color:var(--warn)}
+@keyframes slidein{from{transform:translateX(110%);opacity:0}to{transform:translateX(0);opacity:1}}
+.key-bar{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);
+  padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.key-bar input{background:var(--bg);border:1px solid var(--border2);border-radius:4px;
+  padding:4px 9px;font-size:11px;font-family:var(--font);color:var(--text);height:28px;outline:none;width:230px}
+.key-bar input:focus{border-color:var(--blue)}
+.key-note{font-size:10px;color:var(--text3);line-height:1.7}
+.tag-ok{font-size:10px;padding:1px 6px;border-radius:3px;border:1px solid var(--up);color:var(--up);margin-left:4px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="logo"><span class="live-dot"></span>全网实时盯盘台</div>
+    <div class="header-right">
+      <div class="src-bar">
+        <span class="chip loading" id="src-binance">Binance 加密</span>
+        <span class="chip loading" id="src-sina">新浪 A股/港股</span>
+        <span class="chip loading" id="src-av">AV 美股/ETF</span>
+        <span class="chip loading" id="src-fund">天天 基金</span>
+      </div>
+      <div class="clock" id="clk">--:--:--</div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('crypto',this)">🪙 虚拟币</button>
+    <button class="tab" onclick="switchTab('cn',this)">📈 A股 / 港股</button>
+    <button class="tab" onclick="switchTab('us',this)">🇺🇸 美股 / ETF</button>
+    <button class="tab" onclick="switchTab('fund',this)">🏦 基金</button>
+    <button class="tab" onclick="switchTab('heatmap',this)">🔥 热力图</button>
+  </div>
+
+  <div class="content">
+
+    <!-- 虚拟币 -->
+    <div id="tab-crypto">
+      <div class="stats-row" id="stats-crypto"></div>
+      <div class="toolbar">
+        <button class="btn green" onclick="tog('form-crypto')">+ 添加币种</button>
+        <button class="btn" onclick="fetchCrypto()">↻ 刷新</button>
+        <select class="sel" onchange="setIv('crypto',this.value)">
+          <option value="5000">每5秒</option>
+          <option value="10000" selected>每10秒</option>
+          <option value="30000">每30秒</option>
+        </select>
+        <span class="ref-lbl" id="last-crypto">—</span>
+      </div>
+      <div class="add-form" id="form-crypto">
+        <div class="input-row">
+          <span class="input-label">交易对</span>
+          <input id="in-sym-crypto" placeholder="如 SOL 或 SOLUSDT" style="width:150px"/>
+          <span class="input-label">警戒价格</span>
+          <input id="in-alert-crypto" type="number" placeholder="触达即通知" style="width:120px"/>
+          <button class="btn green" onclick="addCrypto()">添加</button>
+        </div>
+        <div class="alerts-box" id="achips-crypto"></div>
+        <div class="hint">✅ 直连 Binance，国内无需VPN | 支持所有USDT交易对: BTCUSDT ETHUSDT PEPEUSDT WIFUSDT ...</div>
+      </div>
+      <div class="table-wrap">
+        <table><thead><tr>
+          <th>资产</th><th>价格(USDT)</th><th>24h涨跌</th><th>走势</th><th>24h最高</th><th>24h最低</th><th>24h成交量</th><th>警戒</th>
+        </tr></thead><tbody id="tbody-crypto">
+          <tr class="loading-row"><td colspan="8">正在连接 Binance 实时数据...</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+
+    <!-- A股/港股 -->
+    <div id="tab-cn" style="display:none">
+      <div class="stats-row" id="stats-cn"></div>
+      <div class="toolbar">
+        <button class="btn green" onclick="tog('form-cn')">+ 添加股票</button>
+        <button class="btn" onclick="fetchCN()">↻ 刷新</button>
+        <select class="sel" onchange="setIv('cn',this.value)">
+          <option value="3000">每3秒</option>
+          <option value="5000" selected>每5秒</option>
+          <option value="10000">每10秒</option>
+          <option value="30000">每30秒</option>
+        </select>
+        <span class="ref-lbl" id="last-cn">—</span>
+      </div>
+      <div class="add-form" id="form-cn">
+        <div class="input-row">
+          <span class="input-label">股票代码</span>
+          <input id="in-sym-cn" placeholder="如 sh600519" style="width:160px"/>
+          <span class="input-label">警戒价格</span>
+          <input id="in-alert-cn" type="number" placeholder="触达即通知" style="width:120px"/>
+          <button class="btn green" onclick="addCN()">添加</button>
+        </div>
+        <div class="alerts-box" id="achips-cn"></div>
+        <div class="hint">
+          ✅ 直连新浪财经，国内无需VPN，交易时段实时更新<br>
+          A股格式: <b>sh</b>600519（沪市）/ <b>sz</b>000001（深市）/ <b>sz</b>300750（创业板）<br>
+          港股格式: <b>hk</b>00700（腾讯）/ <b>hk</b>09988（阿里）/ <b>hk</b>00941（中移动）<br>
+          指数: sh000001（上证）/ sz399001（深证）/ sh000300（沪深300）
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table><thead><tr>
+          <th>代码 / 名称</th><th>当前价</th><th>涨跌额</th><th>涨跌%</th><th>走势</th><th>今开</th><th>最高</th><th>最低</th><th>警戒</th>
+        </tr></thead><tbody id="tbody-cn">
+          <tr class="loading-row"><td colspan="9">正在连接新浪财经...</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+
+    <!-- 美股/ETF -->
+    <div id="tab-us" style="display:none">
+      <div class="key-bar">
+        <span style="font-size:10px;color:var(--text2);white-space:nowrap">Alpha Vantage Key:</span>
+        <input id="av-key" placeholder="粘贴免费Key后点保存"/>
+        <button class="btn green" onclick="saveAVKey()">保存并刷新</button>
+        <div class="key-note">
+          ① 访问 <span style="color:var(--blue);cursor:pointer;text-decoration:underline" onclick="openLink('https://www.alphavantage.co/support/#api-key')">alphavantage.co</span> 免费注册获取Key（国内可访问）<br>
+          ② 免费版: 每分钟25次请求 / 每天500次，足够日常使用
+        </div>
+      </div>
+      <div class="stats-row" id="stats-us"></div>
+      <div class="toolbar">
+        <button class="btn green" onclick="tog('form-us')">+ 添加股票/ETF</button>
+        <button class="btn" onclick="fetchUS()">↻ 刷新</button>
+        <select class="sel" onchange="setIv('us',this.value)">
+          <option value="60000" selected>每1分钟</option>
+          <option value="300000">每5分钟</option>
+          <option value="600000">每10分钟</option>
+        </select>
+        <span class="ref-lbl" id="last-us">—</span>
+      </div>
+      <div class="add-form" id="form-us">
+        <div class="input-row">
+          <span class="input-label">代码</span>
+          <input id="in-sym-us" placeholder="如 NVDA / SPY / QQQ / MSFT" style="width:180px"/>
+          <span class="input-label">警戒价格</span>
+          <input id="in-alert-us" type="number" placeholder="触达即通知" style="width:120px"/>
+          <button class="btn green" onclick="addUS()">添加</button>
+        </div>
+        <div class="alerts-box" id="achips-us"></div>
+        <div class="hint">✅ 直连 Alpha Vantage，国内无需VPN | 美股: AAPL NVDA TSLA GOOGL | ETF: SPY QQQ GLD IWM TLT</div>
+      </div>
+      <div class="table-wrap">
+        <table><thead><tr>
+          <th>资产</th><th>价格(USD)</th><th>涨跌额</th><th>涨跌%</th><th>走势</th><th>今开</th><th>最高</th><th>最低</th><th>警戒</th>
+        </tr></thead><tbody id="tbody-us">
+          <tr class="loading-row"><td colspan="9">请先在上方填入免费 API Key 后点击「保存并刷新」</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+
+    <!-- 基金 -->
+    <div id="tab-fund" style="display:none">
+      <div class="stats-row" id="stats-fund"></div>
+      <div class="toolbar">
+        <button class="btn green" onclick="tog('form-fund')">+ 添加基金</button>
+        <button class="btn" onclick="fetchFund()">↻ 刷新</button>
+        <span class="ref-lbl" id="last-fund">—</span>
+      </div>
+      <div class="add-form" id="form-fund">
+        <div class="input-row">
+          <span class="input-label">基金代码</span>
+          <input id="in-sym-fund" placeholder="如 110011 / 000001" style="width:150px"/>
+          <button class="btn green" onclick="addFund()">添加</button>
+        </div>
+        <div class="hint">✅ 直连天天基金，国内无需VPN | 输入6位基金代码 | 场内ETF建议在「A股」页查询实时价</div>
+      </div>
+      <div class="table-wrap">
+        <table><thead><tr>
+          <th>代码 / 名称</th><th>最新净值</th><th>估算涨跌</th><th>走势</th><th>净值日期</th><th>估算时间</th><th>类型</th>
+        </tr></thead><tbody id="tbody-fund">
+          <tr class="loading-row"><td colspan="7">正在加载基金数据...</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+
+    <!-- 热力图 -->
+    <div id="tab-heatmap" style="display:none">
+      <div class="sec-title">虚拟币 — 热力图</div>
+      <div class="heatmap" id="hm-crypto"></div>
+      <div class="sec-title">A股 / 港股 — 热力图</div>
+      <div class="heatmap" id="hm-cn"></div>
+      <div class="sec-title">美股 / ETF — 热力图</div>
+      <div class="heatmap" id="hm-us"></div>
+    </div>
+  </div>
+</div>
+<div class="toast-wrap" id="toast-wrap"></div>
+
+<script>
+let timers={},prevP={},hist={};
+let cryptoList=['BTCUSDT','ETHUSDT','BNBUSDT','SOLUSDT','XRPUSDT','DOGEUSDT','ADAUSDT','AVAXUSDT'];
+let cnList=['sh600519','sh601318','sz000858','sz300750','sh000001','sh000300','hk00700','hk09988'];
+let usList=['AAPL','NVDA','TSLA','AMZN','META','SPY','QQQ','GLD'];
+let fundList=['110011','000001','161725','519674','008888'];
+let cryptoAlerts={},cnAlerts={},usAlerts={};
+let avKey=localStorage.getItem('avKey')||'';
+if(avKey)document.addEventListener('DOMContentLoaded',()=>{document.getElementById('av-key').value=avKey;});
+else document.addEventListener('DOMContentLoaded',()=>{document.getElementById('av-key').value='';});
+
+setInterval(()=>{document.getElementById('clk').textContent=new Date().toLocaleString('zh-CN',{hour12:false})},1000);
+
+function toast(msg,type='info'){
+  const w=document.getElementById('toast-wrap');
+  const d=document.createElement('div');
+  d.className='toast'+(type==='alert'?' alert-toast':'');
+  d.textContent=msg;w.appendChild(d);setTimeout(()=>d.remove(),5000);
+}
+function sysNotify(sym,msg){
+  if(window.electronAPI)window.electronAPI.sendAlert(sym,msg);
+  toast('⚡ '+msg,'alert');
+}
+function openLink(url){
+  if(window.electronAPI&&window.electronAPI.openLink)window.electronAPI.openLink(url);
+  else window.open(url,'_blank');
+}
+
+function spark(pts,up){
+  if(!pts||pts.length<2)return'<svg class="spark"></svg>';
+  const mn=Math.min(...pts),mx=Math.max(...pts),rng=mx-mn||1;
+  const W=72,H=26;
+  const d=pts.map((v,i)=>(i===0?'M':'L')+(i/(pts.length-1)*W).toFixed(1)+','+(H-((v-mn)/rng)*(H-4)+2).toFixed(1)).join('');
+  return`<svg class="spark" viewBox="0 0 ${W} ${H}"><path d="${d}" fill="none" stroke="${up?'#22c55e':'#ef4444'}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+function pushH(sym,p){if(!hist[sym])hist[sym]=[];hist[sym].push(parseFloat(p));if(hist[sym].length>40)hist[sym].shift();}
+function flashCls(sym,p){const prev=prevP[sym];prevP[sym]=p;if(prev===undefined)return'';return p>prev?'fu':p<prev?'fd':'';}
+function checkAlert(sym,p,obj,label){
+  const a=obj[sym];if(!a||a.fired)return;
+  if((a.dir==='above'&&p>=a.price)||(a.dir==='below'&&p<=a.price)){
+    a.fired=true;sysNotify(label||sym,`${label||sym} 已${a.dir==='above'?'突破':'跌破'} ${a.price}`);
+  }
+}
+function alertCell(sym,obj){
+  const a=obj[sym];
+  if(!a)return'<span style="color:var(--text3);font-size:10px">—</span>';
+  return`<span class="abadge${a.fired?' fired':''}">⚡${a.price}</span>`;
+}
+function renderStats(id,total,wins,losses,best,worst,alertCount){
+  const el=document.getElementById('stats-'+id);if(!el)return;
+  el.innerHTML=`
+    <div class="stat-card"><div class="stat-label">跟踪数量</div><div class="stat-val muted">${total}</div><div class="stat-sub">${wins}↑ ${losses}↓</div></div>
+    <div class="stat-card"><div class="stat-label">今日最强</div><div class="stat-val up" style="font-size:13px">${best?best.sym:'—'}</div><div class="stat-sub up">${best?(best.pct>=0?'+':'')+parseFloat(best.pct).toFixed(2)+'%':'—'}</div></div>
+    <div class="stat-card"><div class="stat-label">今日最弱</div><div class="stat-val down" style="font-size:13px">${worst?worst.sym:'—'}</div><div class="stat-sub down">${worst?parseFloat(worst.pct).toFixed(2)+'%':'—'}</div></div>
+    <div class="stat-card"><div class="stat-label">价格警戒线</div><div class="stat-val muted">${alertCount}</div><div class="stat-sub">条提醒</div></div>`;
+}
+function setLast(id){const el=document.getElementById('last-'+id);if(el)el.textContent='更新: '+new Date().toLocaleTimeString('zh-CN',{hour12:false});}
+function fmtN(n,dec=2){if(n===undefined||n===null||isNaN(n))return'—';return parseFloat(n).toFixed(dec);}
+
+// ══ 1. 虚拟币 — Binance ══
+async function fetchCrypto(){
+  try{
+    const url=`https://api.binance.com/api/v3/ticker/24hr?symbols=[${cryptoList.map(s=>'"'+s+'"').join(',')}]`;
+    const r=await fetch(url);if(!r.ok)throw new Error(r.status);
+    const data=await r.json();
+    document.getElementById('src-binance').className='chip ok';
+    let wins=0,losses=0,best=null,worst=null;
+    document.getElementById('tbody-crypto').innerHTML=data.map(t=>{
+      const sym=t.symbol.replace('USDT','');
+      const p=parseFloat(t.lastPrice),pct=parseFloat(t.priceChangePercent);
+      const hi=parseFloat(t.highPrice),lo=parseFloat(t.lowPrice),vol=parseFloat(t.volume);
+      pushH(t.symbol,p);checkAlert(t.symbol,p,cryptoAlerts,sym);
+      const fc=flashCls(t.symbol,p),up=pct>=0;
+      if(up)wins++;else losses++;
+      if(!best||pct>best.pct)best={sym,pct};if(!worst||pct<worst.pct)worst={sym,pct};
+      const vs=vol>1e9?(vol/1e9).toFixed(2)+'B':vol>1e6?(vol/1e6).toFixed(1)+'M':(vol/1e3).toFixed(0)+'K';
+      const ps=p>=1000?p.toLocaleString('en',{maximumFractionDigits:2}):p>=1?p.toFixed(3):p.toFixed(5);
+      return`<tr class="${fc}"><td><div class="sym">${sym}</div><div class="sub">${t.symbol}</div></td>
+        <td>${ps}</td><td class="${up?'up':'down'}">${up?'+':''}${pct.toFixed(2)}%</td>
+        <td>${spark(hist[t.symbol],up)}</td>
+        <td class="muted">${hi>=1?hi.toFixed(2):hi.toFixed(5)}</td>
+        <td class="muted">${lo>=1?lo.toFixed(2):lo.toFixed(5)}</td>
+        <td class="muted">${vs}</td><td>${alertCell(t.symbol,cryptoAlerts)}</td></tr>`;
+    }).join('');
+    renderStats('crypto',data.length,wins,losses,best,worst,Object.keys(cryptoAlerts).length);setLast('crypto');
+  }catch(e){
+    document.getElementById('src-binance').className='chip err';
+    document.getElementById('tbody-crypto').innerHTML=`<tr class="loading-row"><td colspan="8">⚠ Binance 连接失败: ${e.message}</td></tr>`;
+  }
+}
+
+// ══ 2. A股/港股 — 新浪财经（国内直连） ══
+async function fetchCN(){
+  try{
+    const syms=cnList.join(',');
+    const url=`https://hq.sinajs.cn/list=${syms}`;
+    const r=await fetch(url,{headers:{'Referer':'https://finance.sina.com.cn'}});
+    if(!r.ok)throw new Error(r.status);
+    const raw=await r.arrayBuffer();
+    // 新浪返回GBK编码，需要解码
+    const text=new TextDecoder('gbk').decode(raw);
+    document.getElementById('src-sina').className='chip ok';
+    const lines=text.trim().split('\n');
+    let wins=0,losses=0,best=null,worst=null;
+    const rows=[];
+    for(const line of lines){
+      const symMatch=line.match(/hq_str_([^=]+)=/);
+      const dataMatch=line.match(/"([^"]*)"/);
+      if(!symMatch||!dataMatch||!dataMatch[1])continue;
+      const code=symMatch[1];
+      const parts=dataMatch[1].split(',');
+      if(parts.length<6)continue;
+      let name,price,open,hi,lo,preClose,pct,chg;
+      if(code.startsWith('hk')){
+        name=parts[1]||code;preClose=parseFloat(parts[3])||0;
+        open=parseFloat(parts[2])||0;hi=parseFloat(parts[4])||0;
+        lo=parseFloat(parts[5])||0;price=parseFloat(parts[6])||0;
+      }else{
+        name=parts[0]||code;open=parseFloat(parts[1])||0;
+        preClose=parseFloat(parts[2])||0;price=parseFloat(parts[3])||0;
+        hi=parseFloat(parts[4])||0;lo=parseFloat(parts[5])||0;
+      }
+      if(!price)continue;
+      chg=parseFloat((price-preClose).toFixed(3));
+      pct=preClose>0?parseFloat(((chg/preClose)*100).toFixed(2)):0;
+      pushH(code,price);checkAlert(code,price,cnAlerts,name);
+      const fc=flashCls(code,price),up=pct>=0;
+      if(up)wins++;else losses++;
+      const sym=code.replace(/^(sh|sz|hk)/,'').toUpperCase();
+      if(!best||pct>best.pct)best={sym:name||sym,pct};if(!worst||pct<worst.pct)worst={sym:name||sym,pct};
+      const pfx=code.startsWith('hk')?'HK$':'¥';
+      rows.push(`<tr class="${fc}">
+        <td><div class="sym">${sym}</div><div class="sub">${name}</div></td>
+        <td>${pfx}${fmtN(price)}</td>
+        <td class="${up?'up':'down'}">${up?'+':''}${fmtN(chg)}</td>
+        <td class="${up?'up':'down'}">${up?'+':''}${fmtN(pct)}%</td>
+        <td>${spark(hist[code],up)}</td>
+        <td class="muted">${pfx}${fmtN(open)}</td>
+        <td class="muted">${pfx}${fmtN(hi)}</td>
+        <td class="muted">${pfx}${fmtN(lo)}</td>
+        <td>${alertCell(code,cnAlerts)}</td></tr>`);
+    }
+    document.getElementById('tbody-cn').innerHTML=rows.length?rows.join(''):`<tr class="loading-row"><td colspan="9">暂无数据，请检查代码格式（如 sh600519）</td></tr>`;
+    renderStats('cn',rows.length,wins,losses,best,worst,Object.keys(cnAlerts).length);setLast('cn');
+  }catch(e){
+    document.getElementById('src-sina').className='chip err';
+    document.getElementById('tbody-cn').innerHTML=`<tr class="loading-row"><td colspan="9">⚠ 新浪财经连接失败: ${e.message}<br>请确认网络正常，若在非交易时段数据可能为空</td></tr>`;
+  }
+}
+
+// ══ 3. 美股/ETF — Alpha Vantage（国内直连，免费注册） ══
+async function fetchUS(){
+  if(!avKey){
+    document.getElementById('tbody-us').innerHTML=`<tr class="loading-row"><td colspan="9">请先填写 Alpha Vantage 免费 API Key</td></tr>`;
+    return;
+  }
+  document.getElementById('tbody-us').innerHTML=`<tr class="loading-row"><td colspan="9">正在获取行情（每只股票间隔0.5秒，避免触发频率限制）...</td></tr>`;
+  const results=[];
+  for(const sym of usList){
+    try{
+      const url=`https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${sym}&apikey=${avKey}`;
+      const r=await fetch(url);
+      const json=await r.json();
+      const q=json['Global Quote'];
+      if(!q||!q['05. price'])continue;
+      results.push({
+        sym,
+        price:parseFloat(q['05. price']),
+        chg:parseFloat(q['09. change']),
+        pct:parseFloat(q['10. change percent'].replace('%','')),
+        open:parseFloat(q['02. open']),
+        hi:parseFloat(q['03. high']),
+        lo:parseFloat(q['04. low']),
+      });
+    }catch(e){}
+    await new Promise(res=>setTimeout(res,500));
+  }
+  document.getElementById('src-av').className=results.length?'chip ok':'chip err';
+  if(!results.length){
+    document.getElementById('tbody-us').innerHTML=`<tr class="loading-row"><td colspan="9">⚠ 获取失败 — 请检查 API Key 是否正确<br>也可能是免费版每日500次已用完，明日重置</td></tr>`;
+    return;
+  }
+  let wins=0,losses=0,best=null,worst=null;
+  document.getElementById('tbody-us').innerHTML=results.map(({sym,price,chg,pct,open,hi,lo})=>{
+    pushH(sym,price);checkAlert(sym,price,usAlerts,sym);
+    const fc=flashCls(sym,price),up=pct>=0;
+    if(up)wins++;else losses++;
+    if(!best||pct>best.pct)best={sym,pct};if(!worst||pct<worst.pct)worst={sym,pct};
+    return`<tr class="${fc}">
+      <td><div class="sym">${sym}</div><div class="sub">US Market</div></td>
+      <td>$${fmtN(price)}</td>
+      <td class="${up?'up':'down'}">${up?'+':''}${fmtN(chg)}</td>
+      <td class="${up?'up':'down'}">${up?'+':''}${fmtN(pct)}%</td>
+      <td>${spark(hist[sym],up)}</td>
+      <td class="muted">$${fmtN(open)}</td>
+      <td class="muted">$${fmtN(hi)}</td>
+      <td class="muted">$${fmtN(lo)}</td>
+      <td>${alertCell(sym,usAlerts)}</td></tr>`;
+  }).join('');
+  renderStats('us',results.length,wins,losses,best,worst,Object.keys(usAlerts).length);setLast('us');
+}
+
+// ══ 4. 基金 — 天天基金（国内直连） ══
+async function fetchFund(){
+  const results=[];
+  for(const code of fundList){
+    try{
+      const url=`https://fundgz.1234567.com.cn/js/${code}.js?rt=${Date.now()}`;
+      const r=await fetch(url);
+      const text=await r.text();
+      const m=text.match(/jsonpgz\((\{.*?\})\)/);
+      if(!m)continue;
+      const d=JSON.parse(m[1]);
+      results.push({
+        code:d.fundcode||code,name:d.name||code,
+        nav:parseFloat(d.dwjz)||0,
+        estNav:parseFloat(d.gsz)||0,
+        estPct:parseFloat(d.gszzl)||0,
+        navDate:d.jzrq||'—',
+        estTime:(d.gztime||'').split(' ')[1]||'—',
+      });
+    }catch(e){}
+  }
+  document.getElementById('src-fund').className=results.length?'chip ok':'chip err';
+  if(!results.length){
+    document.getElementById('tbody-fund').innerHTML=`<tr class="loading-row"><td colspan="7">⚠ 基金数据获取失败，交易时段才有估算净值</td></tr>`;
+    return;
+  }
+  let wins=0,losses=0,best=null,worst=null;
+  document.getElementById('tbody-fund').innerHTML=results.map(f=>{
+    const up=f.estPct>=0;
+    if(up)wins++;else losses++;
+    pushH(f.code,f.estNav||f.nav);
+    if(!best||f.estPct>best.pct)best={sym:f.name,pct:f.estPct};
+    if(!worst||f.estPct<worst.pct)worst={sym:f.name,pct:f.estPct};
+    return`<tr>
+      <td><div class="sym">${f.code}</div><div class="sub">${f.name}</div></td>
+      <td>¥${fmtN(f.nav,4)}</td>
+      <td class="${up?'up':'down'}">${up?'+':''}${fmtN(f.estPct)}%<div class="sub">实时估算</div></td>
+      <td>${spark(hist[f.code],up)}</td>
+      <td class="muted">${f.navDate}</td>
+      <td class="muted">${f.estTime}</td>
+      <td class="muted" style="font-size:10px">混合/股票型</td></tr>`;
+  }).join('');
+  renderStats('fund',results.length,wins,losses,best,worst,0);setLast('fund');
+}
+
+// ── 热力图 ──
+function renderHeatmap(){
+  function cells(syms,isCrypto){return syms.map(s=>{
+    const h=hist[s]||[];if(h.length<2)return'';
+    const pct=((h[h.length-1]-h[0])/h[0])*100;
+    const alpha=Math.min(.85,.12+Math.abs(pct)/10);
+    const bg=pct>=0?`rgba(34,197,94,${alpha})`:`rgba(239,68,68,${alpha})`;
+    const tc=pct>=0?'#86efac':'#fca5a5';
+    const label=isCrypto?s.replace('USDT',''):s.replace(/^(sh|sz|hk)/,'').toUpperCase();
+    return`<div class="hm-cell" style="background:${bg}"><div class="hm-sym" style="color:${tc}">${label}</div><div class="hm-pct" style="color:${tc}">${pct>=0?'+':''}${pct.toFixed(2)}%</div></div>`;
+  }).join('');}
+  document.getElementById('hm-crypto').innerHTML=cells(cryptoList,true)||'<div style="color:var(--text3);grid-column:span 6">先加载虚拟币数据</div>';
+  document.getElementById('hm-cn').innerHTML=cells(cnList,false)||'<div style="color:var(--text3);grid-column:span 6">先加载A股/港股数据</div>';
+  document.getElementById('hm-us').innerHTML=cells(usList,false)||'<div style="color:var(--text3);grid-column:span 6">先加载美股数据</div>';
+}
+
+function switchTab(name,btn){
+  ['crypto','cn','us','fund','heatmap'].forEach(t=>{const el=document.getElementById('tab-'+t);if(el)el.style.display=t===name?'block':'none';});
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');
+  if(name==='heatmap')renderHeatmap();
+}
+function tog(id){document.getElementById(id).classList.toggle('open');}
+
+function renderChips(type,obj){
+  const el=document.getElementById('achips-'+type);if(!el)return;
+  el.innerHTML=Object.entries(obj).map(([s,a])=>`<span class="alert-chip">⚡${s} ${a.dir==='above'?'≥':'≤'}${a.price}<button class="del-btn" onclick="delAlert('${type}','${s}')">×</button></span>`).join('');
+}
+function delAlert(type,sym){const m={crypto:cryptoAlerts,cn:cnAlerts,us:usAlerts}[type];if(m)delete m[sym];renderChips(type,m);}
+
+function addCrypto(){
+  let s=(document.getElementById('in-sym-crypto').value||'').toUpperCase().trim();if(!s)return;
+  if(!s.endsWith('USDT'))s+='USDT';
+  if(!cryptoList.includes(s)){cryptoList.push(s);toast('已添加 '+s);}
+  const ap=parseFloat(document.getElementById('in-alert-crypto').value);
+  if(!isNaN(ap)&&ap>0){cryptoAlerts[s]={price:ap,dir:ap>(prevP[s]||0)?'above':'below',fired:false};renderChips('crypto',cryptoAlerts);}
+  fetchCrypto();
+}
+function addCN(){
+  let s=(document.getElementById('in-sym-cn').value||'').toLowerCase().trim();if(!s)return;
+  if(!s.startsWith('sh')&&!s.startsWith('sz')&&!s.startsWith('hk')){
+    // 自动判断：6开头沪市，0/3开头深市，0开头5位港股
+    if(s.startsWith('6'))s='sh'+s;
+    else if(s.startsWith('0')||s.startsWith('3'))s='sz'+s;
+    else s='sh'+s;
+  }
+  if(!cnList.includes(s)){cnList.push(s);toast('已添加 '+s);}
+  const ap=parseFloat(document.getElementById('in-alert-cn').value);
+  if(!isNaN(ap)&&ap>0){cnAlerts[s]={price:ap,dir:'above',fired:false};renderChips('cn',cnAlerts);}
+  fetchCN();
+}
+function addUS(){
+  const s=(document.getElementById('in-sym-us').value||'').toUpperCase().trim();if(!s)return;
+  if(!usList.includes(s)){usList.push(s);toast('已添加 '+s);}
+  const ap=parseFloat(document.getElementById('in-alert-us').value);
+  if(!isNaN(ap)&&ap>0){usAlerts[s]={price:ap,dir:'above',fired:false};renderChips('us',usAlerts);}
+  fetchUS();
+}
+function addFund(){
+  const s=(document.getElementById('in-sym-fund').value||'').trim();if(!s)return;
+  if(!fundList.includes(s)){fundList.push(s);toast('已添加基金 '+s);}
+  fetchFund();
+}
+function saveAVKey(){
+  avKey=(document.getElementById('av-key').value||'').trim();
+  localStorage.setItem('avKey',avKey);
+  toast('API Key 已保存');
+  fetchUS();
+}
+
+function setIv(type,ms){
+  if(timers[type])clearInterval(timers[type]);
+  timers[type]=setInterval({crypto:fetchCrypto,cn:fetchCN,us:fetchUS,fund:fetchFund}[type],parseInt(ms));
+}
+
+// 初始化
+window.addEventListener('DOMContentLoaded',()=>{
+  const savedKey=localStorage.getItem('avKey')||'';
+  document.getElementById('av-key').value=savedKey;
+  if(savedKey)avKey=savedKey;
+});
+fetchCrypto();
+fetchCN();
+fetchFund();
+timers.crypto=setInterval(fetchCrypto,10000);
+timers.cn=setInterval(fetchCN,5000);
+timers.fund=setInterval(fetchFund,300000);
+timers.us=setInterval(fetchUS,60000);
+</script>
+</body>
+</html>

@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<title>AI 自动交易引擎</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0a0a0f;--bg2:#111118;--bg3:#1a1a24;--bg4:#22222e;
+  --border:#2a2a38;--border2:#3a3a4e;
+  --text:#e8e8f0;--text2:#9090a8;--text3:#60607a;
+  --up:#22c55e;--down:#ef4444;--warn:#f59e0b;--blue:#3b82f6;
+  --purple:#a855f7;--radius:6px;
+  --font:'JetBrains Mono','Fira Code','Consolas',monospace;
+}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font);font-size:12px}
+.app{display:flex;flex-direction:column;height:100vh}
+
+/* Header */
+.header{display:flex;align-items:center;justify-content:space-between;padding:10px 18px;
+  border-bottom:1px solid var(--border);background:var(--bg2);flex-shrink:0;-webkit-app-region:drag}
+.header *{-webkit-app-region:no-drag}
+.logo{font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.ai-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--purple);margin-right:7px;animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(1.3)}}
+.status-bar{display:flex;align-items:center;gap:10px}
+.engine-status{font-size:11px;padding:3px 10px;border-radius:3px;border:1px solid var(--border2);color:var(--text3)}
+.engine-status.running{border-color:var(--up);color:var(--up);animation:blink2 1.5s infinite}
+.engine-status.stopped{border-color:var(--text3);color:var(--text3)}
+@keyframes blink2{0%,100%{opacity:1}50%{opacity:.5}}
+.clock{font-size:11px;color:var(--text2)}
+
+/* Layout */
+.body{display:flex;flex:1;overflow:hidden}
+.sidebar{width:280px;flex-shrink:0;border-right:1px solid var(--border);background:var(--bg2);overflow-y:auto;padding:14px}
+.main{flex:1;overflow-y:auto;padding:14px 18px}
+
+/* Section */
+.sec{margin-bottom:16px}
+.sec-title{font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);margin-bottom:8px;padding-bottom:5px;border-bottom:1px solid var(--border)}
+
+/* Cards */
+.card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:11px 13px;margin-bottom:8px}
+.card-title{font-size:10px;color:var(--text2);margin-bottom:8px;display:flex;align-items:center;justify-content:space-between}
+
+/* Form elements */
+.field{margin-bottom:8px}
+.label{font-size:10px;color:var(--text2);margin-bottom:3px;display:block}
+input,select,textarea{width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:4px;
+  padding:5px 9px;font-size:11px;font-family:var(--font);color:var(--text);outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--blue)}
+textarea{resize:vertical;min-height:70px;line-height:1.5}
+select option{background:var(--bg3)}
+
+/* Buttons */
+.btn{font-size:11px;padding:6px 14px;border-radius:4px;border:1px solid var(--border2);
+  cursor:pointer;background:transparent;color:var(--text);font-family:var(--font);white-space:nowrap}
+.btn:hover{background:var(--bg4)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.green{border-color:var(--up);color:var(--up)}
+.btn.green:hover{background:rgba(34,197,94,.1)}
+.btn.red{border-color:var(--down);color:var(--down)}
+.btn.red:hover{background:rgba(239,68,68,.1)}
+.btn.purple{border-color:var(--purple);color:var(--purple)}
+.btn.purple:hover{background:rgba(168,85,247,.1)}
+.btn.blue{border-color:var(--blue);color:var(--blue)}
+.btn-row{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+
+/* Toggle */
+.toggle-wrap{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.toggle{width:36px;height:20px;border-radius:10px;background:var(--border2);cursor:pointer;
+  position:relative;transition:background .2s;flex-shrink:0;border:none}
+.toggle.on{background:var(--up)}
+.toggle::after{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;
+  border-radius:50%;background:#fff;transition:left .2s}
+.toggle.on::after{left:19px}
+.toggle-label{font-size:11px;color:var(--text2)}
+
+/* Stats */
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.stat{background:var(--bg3);border:1px solid var(--border);border-radius:5px;padding:8px 10px}
+.stat-l{font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px}
+.stat-v{font-size:16px;font-weight:700}
+.stat-s{font-size:10px;color:var(--text2);margin-top:1px}
+.up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--warn)}.muted{color:var(--text2)}.purple{color:var(--purple)}
+
+/* Table */
+.table-wrap{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;margin-bottom:12px}
+table{width:100%;border-collapse:collapse;font-size:11px}
+thead th{font-size:9px;text-transform:uppercase;letter-spacing:.06em;color:var(--text3);
+  padding:7px 10px;text-align:left;border-bottom:1px solid var(--border);background:var(--bg3);font-weight:500;white-space:nowrap}
+thead th:not(:first-child){text-align:right}
+tbody td{padding:7px 10px;border-bottom:1px solid var(--border);color:var(--text)}
+tbody td:not(:first-child){text-align:right}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:var(--bg3)}
+.sym{font-weight:700}
+.sub{font-size:9px;color:var(--text3)}
+.empty-row td{color:var(--text3);text-align:center!important;padding:18px}
+
+/* Log */
+.log-wrap{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);
+  padding:10px;height:220px;overflow-y:auto;font-size:10px;line-height:1.7;font-family:var(--font)}
+.log-entry{display:flex;gap:8px;padding:1px 0}
+.log-time{color:var(--text3);flex-shrink:0;width:75px}
+.log-msg{flex:1}
+.log-entry.buy .log-msg{color:var(--up)}
+.log-entry.sell .log-msg{color:var(--down)}
+.log-entry.ai .log-msg{color:var(--purple)}
+.log-entry.warn .log-msg{color:var(--warn)}
+.log-entry.info .log-msg{color:var(--text2)}
+
+/* Signal badge */
+.sig{font-size:10px;padding:2px 7px;border-radius:3px;font-weight:700}
+.sig.BUY{background:rgba(34,197,94,.15);color:var(--up);border:1px solid rgba(34,197,94,.3)}
+.sig.SELL{background:rgba(239,68,68,.15);color:var(--down);border:1px solid rgba(239,68,68,.3)}
+.sig.HOLD{background:rgba(144,144,168,.1);color:var(--text2);border:1px solid var(--border)}
+.sig.WAIT{background:rgba(245,158,11,.1);color:var(--warn);border:1px solid rgba(245,158,11,.3)}
+
+/* Mode badge */
+.mode-badge{font-size:10px;padding:2px 8px;border-radius:3px}
+.mode-badge.sim{background:rgba(245,158,11,.15);color:var(--warn);border:1px solid rgba(245,158,11,.3)}
+.mode-badge.live{background:rgba(239,68,68,.15);color:var(--down);border:1px solid rgba(239,68,68,.3)}
+
+/* Risk bar */
+.risk-bar{height:6px;border-radius:3px;background:var(--border2);overflow:hidden;margin-top:4px}
+.risk-fill{height:100%;border-radius:3px;transition:width .4s}
+
+/* Tabs */
+.tabs{display:flex;gap:0;border-bottom:1px solid var(--border);margin-bottom:14px}
+.tab{font-size:11px;padding:7px 14px;cursor:pointer;background:transparent;color:var(--text2);
+  border:none;border-bottom:2px solid transparent;font-family:var(--font)}
+.tab.active{color:var(--text);border-bottom-color:var(--purple)}
+.tab:hover:not(.active){color:var(--text);background:var(--bg3)}
+
+/* Toast */
+.toast-wrap{position:fixed;bottom:16px;right:16px;display:flex;flex-direction:column;gap:5px;z-index:999}
+.toast{font-size:11px;padding:8px 13px;border-radius:4px;background:var(--bg4);
+  border:1px solid var(--border2);color:var(--text);max-width:300px;animation:slidein .2s ease}
+.toast.buy-toast{border-color:var(--up);color:var(--up)}
+.toast.sell-toast{border-color:var(--down);color:var(--down)}
+.toast.ai-toast{border-color:var(--purple);color:var(--purple)}
+@keyframes slidein{from{transform:translateX(110%);opacity:0}to{transform:translateX(0);opacity:1}}
+
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+</style>
+</head>
+<body>
+<div class="app">
+
+<div class="header">
+  <div class="logo"><span class="ai-dot"></span>AI 自动交易引擎</div>
+  <div class="status-bar">
+    <span class="mode-badge sim" id="mode-badge">模拟盘</span>
+    <span class="engine-status stopped" id="engine-status">● 引擎停止</span>
+    <div class="clock" id="clk">--:--:--</div>
+  </div>
+</div>
+
+<div class="body">
+
+  <!-- ═══ 左侧配置栏 ═══ -->
+  <div class="sidebar">
+
+    <!-- 交易模式 -->
+    <div class="sec">
+      <div class="sec-title">交易模式</div>
+      <div class="card">
+        <div class="toggle-wrap">
+          <button class="toggle" id="mode-toggle" onclick="toggleMode()"></button>
+          <span class="toggle-label" id="mode-label">模拟盘（安全测试）</span>
+        </div>
+        <div style="font-size:10px;color:var(--text3);line-height:1.6;margin-top:4px" id="mode-desc">
+          使用真实行情 + 虚拟资金，无任何风险。建议先在模拟盘跑稳策略再切换实盘。
+        </div>
+      </div>
+    </div>
+
+    <!-- Binance API -->
+    <div class="sec">
+      <div class="sec-title">Binance API 配置（实盘必填）</div>
+      <div class="card">
+        <div class="field">
+          <label class="label">API Key</label>
+          <input id="bn-key" type="password" placeholder="在Binance创建API Key"/>
+        </div>
+        <div class="field">
+          <label class="label">API Secret</label>
+          <input id="bn-secret" type="password" placeholder="API Secret"/>
+        </div>
+        <div class="btn-row">
+          <button class="btn blue" onclick="saveBNKey()">保存</button>
+          <button class="btn" onclick="testBNKey()">测试连接</button>
+        </div>
+        <div style="font-size:10px;color:var(--text3);margin-top:8px;line-height:1.6">
+          在Binance → 账户 → API管理中创建，开启「现货交易」权限，IP限制留空
+        </div>
+      </div>
+    </div>
+
+    <!-- Claude AI 配置 -->
+    <div class="sec">
+      <div class="sec-title">Claude AI 决策配置</div>
+      <div class="card">
+        <div class="field">
+          <label class="label">Anthropic API Key</label>
+          <input id="claude-key" type="password" placeholder="sk-ant-..."/>
+        </div>
+        <div class="field">
+          <label class="label">AI 决策提示词</label>
+          <textarea id="ai-prompt" rows="4">你是专业的加密货币交易员。根据以下市场数据，给出交易建议。
+只回复JSON格式：{"action":"BUY/SELL/HOLD","confidence":0-100,"reason":"简短理由","amount_pct":1-20}
+其中amount_pct是建议用总资金的百分比下单。</textarea>
+        </div>
+        <div class="toggle-wrap" style="margin-top:6px">
+          <button class="toggle on" id="ai-toggle" onclick="toggleAI()"></button>
+          <span class="toggle-label">启用 Claude AI 决策</span>
+        </div>
+        <div style="font-size:10px;color:var(--text3);margin-top:5px">
+          访问 console.anthropic.com 获取API Key
+        </div>
+      </div>
+    </div>
+
+    <!-- 风控设置 -->
+    <div class="sec">
+      <div class="sec-title">风险控制</div>
+      <div class="card">
+        <div class="field">
+          <label class="label">单笔最大仓位 <span id="max-pos-val" style="color:var(--warn)">10%</span></label>
+          <input type="range" id="max-pos" min="1" max="50" value="10" step="1" oninput="document.getElementById('max-pos-val').textContent=this.value+'%'"/>
+        </div>
+        <div class="field">
+          <label class="label">止损比例 <span id="sl-val" style="color:var(--down)">5%</span></label>
+          <input type="range" id="stop-loss" min="1" max="30" value="5" step="1" oninput="document.getElementById('sl-val').textContent=this.value+'%'"/>
+        </div>
+        <div class="field">
+          <label class="label">止盈比例 <span id="tp-val" style="color:var(--up)">15%</span></label>
+          <input type="range" id="take-profit" min="1" max="100" value="15" step="1" oninput="document.getElementById('tp-val').textContent=this.value+'%'"/>
+        </div>
+        <div class="field">
+          <label class="label">每日最大亏损上限 <span id="max-loss-val" style="color:var(--down)">20%</span></label>
+          <input type="range" id="max-daily-loss" min="5" max="80" value="20" step="5" oninput="document.getElementById('max-loss-val').textContent=this.value+'%'"/>
+        </div>
+        <div class="field">
+          <label class="label">AI决策间隔（分钟）</label>
+          <select id="ai-interval">
+            <option value="1">1分钟</option>
+            <option value="5" selected>5分钟</option>
+            <option value="15">15分钟</option>
+            <option value="30">30分钟</option>
+            <option value="60">1小时</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- 监控标的 -->
+    <div class="sec">
+      <div class="sec-title">AI 监控标的</div>
+      <div class="card">
+        <div class="field">
+          <label class="label">虚拟币交易对（逗号分隔）</label>
+          <input id="watch-syms" value="BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT"/>
+        </div>
+        <div style="font-size:10px;color:var(--text3);margin-top:4px">AI会对以上标的分别分析并决策</div>
+      </div>
+    </div>
+
+    <!-- 启动/停止 -->
+    <div class="btn-row" style="padding:0 0 16px">
+      <button class="btn green" style="flex:1;padding:8px" onclick="startEngine()" id="btn-start">▶ 启动引擎</button>
+      <button class="btn red" style="flex:1;padding:8px" onclick="stopEngine()" id="btn-stop" disabled>■ 停止</button>
+    </div>
+
+  </div>
+
+  <!-- ═══ 右侧主区域 ═══ -->
+  <div class="main">
+
+    <div class="tabs">
+      <button class="tab active" onclick="switchTab('overview',this)">总览</button>
+      <button class="tab" onclick="switchTab('positions',this)">持仓</button>
+      <button class="tab" onclick="switchTab('orders',this)">成交记录</button>
+      <button class="tab" onclick="switchTab('signals',this)">AI 信号</button>
+      <button class="tab" onclick="switchTab('strategy',this)">策略配置</button>
+      <button class="tab" onclick="switchTab('log',this)">运行日志</button>
+    </div>
+
+    <!-- 总览 -->
+    <div id="tab-overview">
+      <div class="stats-grid" style="grid-template-columns:repeat(4,1fr)">
+        <div class="stat"><div class="stat-l">账户净值</div><div class="stat-v" id="ov-equity">$10,000</div><div class="stat-s muted">模拟资金</div></div>
+        <div class="stat"><div class="stat-l">今日盈亏</div><div class="stat-v" id="ov-pnl">$0.00</div><div class="stat-s" id="ov-pnl-pct">0.00%</div></div>
+        <div class="stat"><div class="stat-l">累计盈亏</div><div class="stat-v" id="ov-total-pnl">$0.00</div><div class="stat-s" id="ov-total-pct">0.00%</div></div>
+        <div class="stat"><div class="stat-l">胜率</div><div class="stat-v purple" id="ov-winrate">—</div><div class="stat-s muted" id="ov-trades">0笔交易</div></div>
+      </div>
+      <div class="stats-grid" style="grid-template-columns:repeat(4,1fr)">
+        <div class="stat"><div class="stat-l">可用余额</div><div class="stat-v muted" id="ov-cash">$10,000</div><div class="stat-s muted">USDT</div></div>
+        <div class="stat"><div class="stat-l">持仓市值</div><div class="stat-v muted" id="ov-pos-val">$0</div><div class="stat-s muted">持仓数: <span id="ov-pos-count">0</span></div></div>
+        <div class="stat"><div class="stat-l">今日交易</div><div class="stat-v muted" id="ov-today-trades">0</div><div class="stat-s muted">笔</div></div>
+        <div class="stat"><div class="stat-l">引擎状态</div><div class="stat-v" id="ov-engine-stat" style="font-size:13px">停止</div><div class="stat-s muted" id="ov-next-run">—</div></div>
+      </div>
+
+      <!-- AI 最新信号摘要 -->
+      <div style="font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);margin-bottom:8px">AI 最新决策摘要</div>
+      <div class="table-wrap">
+        <table><thead><tr>
+          <th>标的</th><th>当前价</th><th>AI信号</th><th>置信度</th><th>建议仓位</th><th>AI理由</th><th>时间</th>
+        </tr></thead><tbody id="tbody-signals-ov">
+          <tr class="empty-row"><td colspan="7">等待引擎启动后生成AI信号...</td></tr>
+        </tbody></table>
+      </div>
+
+      <!-- 风险仪表 -->
+      <div style="font-size:9px;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);margin-bottom:8px">风险状态</div>
+      <div class="card">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+          <div>
+            <div style="font-size:10px;color:var(--text2);margin-bottom:4px">今日亏损进度</div>
+            <div class="risk-bar"><div class="risk-fill" id="risk-loss-bar" style="width:0%;background:var(--down)"></div></div>
+            <div style="font-size:10px;color:var(--text3);margin-top:3px"><span id="risk-loss-pct">0%</span> / <span id="risk-loss-limit">20%</span></div>
+          </div>
+          <div>
+            <div style="font-size:10px;color:var(--text2);margin-bottom:4px">仓位使用率</div>
+            <div class="risk-bar"><div class="risk-fill" id="risk-pos-bar" style="width:0%;background:var(--blue)"></div></div>
+            <div style="font-size:10px;color:var(--text3);margin-top:3px"><span id="risk-pos-pct">0%</span> / 100%</div>
+          </div>
+          <div>
+            <div style="font-size:10px;color:var(--text2);margin-bottom:4px">AI 决策次数</div>
+            <div style="font-size:20px;font-weight:700;color:var(--purple)" id="risk-ai-count">0</div>
+            <div style="font-size:10px;color:var(--text3)">今日</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 持仓 -->
+    <div id="tab-positions" style="display:none">
+      <div class="table-wrap">
+        <table><thead><tr>
+          <th>标的</th><th>方向</th><th>数量</th><th>开仓均价</th><th>当前价</th><th>持仓市值</th><th>未实现盈亏</th><th>止损价</th><th>止盈价</th><th>操作</th>
+        </tr></thead><tbody id="tbody-positions">
+          <tr class="empty-row"><td colspan="10">暂无持仓</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+
+    <!-- 成交记录 -->
+    <div id="tab-orders" style="display:none">
+      <div class="table-wrap">
+        <table><thead><tr>
+          <th>时间</th><th>标的</th><th>方向</th><th>数量</th><th>成交价</th><th>金额</th><th>手续费</th><th>盈亏</th><th>来源</th>
+        </tr></thead><tbody id="tbody-orders">
+          <tr class="empty-row"><td colspan="9">暂无成交记录</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+
+    <!-- AI 信号历史 -->
+    <div id="tab-signals" style="display:none">
+      <div class="table-wrap">
+        <table><thead><tr>
+          <th>时间</th><th>标的</th><th>信号</th><th>置信度</th><th>建议仓位%</th><th>技术指标</th><th>AI分析理由</th><th>是否执行</th>
+        </tr></thead><tbody id="tbody-signals">
+          <tr class="empty-row"><td colspan="8">等待AI生成信号...</td></tr>
+        </tbody></table>
+      </div>
+    </div>
+
+    <!-- 策略配置 -->
+    <div id="tab-strategy" style="display:none">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+
+        <div class="card">
+          <div class="card-title">
+            均线策略 (MA Cross)
+            <button class="toggle on" id="ma-toggle" onclick="toggleStrategy('ma')"></button>
+          </div>
+          <div class="field"><label class="label">快线周期</label><input type="number" id="ma-fast" value="5" min="2" max="50"/></div>
+          <div class="field"><label class="label">慢线周期</label><input type="number" id="ma-slow" value="20" min="5" max="200"/></div>
+          <div style="font-size:10px;color:var(--text3);line-height:1.6">
+            快线上穿慢线 → 买入信号<br>快线下穿慢线 → 卖出信号<br>配合AI置信度过滤
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            RSI 超买超卖
+            <button class="toggle on" id="rsi-toggle" onclick="toggleStrategy('rsi')"></button>
+          </div>
+          <div class="field"><label class="label">RSI 周期</label><input type="number" id="rsi-period" value="14" min="2" max="50"/></div>
+          <div class="field"><label class="label">超卖线（买入）</label><input type="number" id="rsi-low" value="30" min="10" max="45"/></div>
+          <div class="field"><label class="label">超买线（卖出）</label><input type="number" id="rsi-high" value="70" min="55" max="90"/></div>
+          <div style="font-size:10px;color:var(--text3);line-height:1.6">
+            RSI &lt; 超卖线 → 买入信号<br>RSI &gt; 超买线 → 卖出信号
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            MACD 策略
+            <button class="toggle" id="macd-toggle" onclick="toggleStrategy('macd')"></button>
+          </div>
+          <div class="field"><label class="label">快线EMA</label><input type="number" id="macd-fast" value="12"/></div>
+          <div class="field"><label class="label">慢线EMA</label><input type="number" id="macd-slow" value="26"/></div>
+          <div class="field"><label class="label">信号线</label><input type="number" id="macd-signal" value="9"/></div>
+          <div style="font-size:10px;color:var(--text3);line-height:1.6">
+            MACD线上穿信号线 → 买入<br>MACD线下穿信号线 → 卖出
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            Claude AI 决策（主策略）
+            <button class="toggle on" id="claude-toggle" onclick="toggleStrategy('claude')"></button>
+          </div>
+          <div style="font-size:10px;color:var(--text3);line-height:1.7">
+            综合技术指标 + 实时价格数据发送给 Claude，由AI给出买卖建议。<br><br>
+            AI置信度 ≥ <input type="number" id="ai-min-conf" value="70" min="50" max="99" style="width:50px;display:inline;padding:2px 5px"/> 才执行交易<br><br>
+            技术指标信号与AI信号<br>
+            <select id="signal-mode" style="margin-top:4px">
+              <option value="ai_only">只用AI决策</option>
+              <option value="both" selected>技术指标 + AI共同确认</option>
+              <option value="tech_only">只用技术指标</option>
+            </select>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- 运行日志 -->
+    <div id="tab-log" style="display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <span style="font-size:10px;color:var(--text3)">实时运行日志</span>
+        <button class="btn" onclick="clearLog()">清空</button>
+      </div>
+      <div class="log-wrap" id="log-wrap"></div>
+    </div>
+
+  </div>
+</div>
+</div>
+
+<div class="toast-wrap" id="toast-wrap"></div>
+
+<script>
+// ══════════════════════════════════════════════
+// 状态
+// ══════════════════════════════════════════════
+let isLiveMode = false;
+let engineRunning = false;
+let useAI = true;
+let strategies = { ma: true, rsi: true, macd: false, claude: true };
+let engineTimer = null;
+let nextRunTimer = null;
+
+let bnKey = localStorage.getItem('bnKey') || '';
+let bnSecret = localStorage.getItem('bnSecret') || '';
+let claudeKey = localStorage.getItem('claudeKey') || '';
+document.getElementById('bn-key').value = bnKey;
+document.getElementById('bn-secret').value = bnSecret;
+document.getElementById('claude-key').value = claudeKey;
+
+// 模拟账户
+const INIT_CAPITAL = 10000;
+let account = JSON.parse(localStorage.getItem('simAccount') || 'null') || {
+  cash: INIT_CAPITAL, equity: INIT_CAPITAL,
+  positions: {}, orders: [], signals: [],
+  dailyPnl: 0, totalPnl: 0, wins: 0, losses: 0,
+  aiDecisions: 0, todayTrades: 0, startOfDayEquity: INIT_CAPITAL,
+};
+let prices = {};  // 实时价格缓存
+
+// K线数据缓存（用于指标计算）
+let klineCache = {};
+
+// ══════════════════════════════════════════════
+// UI 工具
+// ══════════════════════════════════════════════
+setInterval(() => {
+  document.getElementById('clk').textContent = new Date().toLocaleString('zh-CN', { hour12: false });
+}, 1000);
+
+function toast(msg, type = 'info') {
+  const w = document.getElementById('toast-wrap');
+  const d = document.createElement('div');
+  d.className = `toast ${type}-toast`;
+  d.textContent = msg;
+  w.appendChild(d);
+  setTimeout(() => d.remove(), 4000);
+}
+
+function log(msg, type = 'info') {
+  const wrap = document.getElementById('log-wrap');
+  const t = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  const div = document.createElement('div');
+  div.className = `log-entry ${type}`;
+  div.innerHTML = `<span class="log-time">${t}</span><span class="log-msg">${msg}</span>`;
+  wrap.appendChild(div);
+  wrap.scrollTop = wrap.scrollHeight;
+}
+
+function clearLog() { document.getElementById('log-wrap').innerHTML = ''; }
+
+function switchTab(name, btn) {
+  ['overview', 'positions', 'orders', 'signals', 'strategy', 'log'].forEach(t => {
+    const el = document.getElementById('tab-' + t);
+    if (el) el.style.display = t === name ? 'block' : 'none';
+  });
+  document.querySelectorAll('.tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function pnlClass(v) { return v > 0 ? 'up' : v < 0 ? 'down' : 'muted'; }
+function fmtPnl(v) { return (v >= 0 ? '+$' : '-$') + Math.abs(v).toFixed(2); }
+function fmtPct(v) { return (v >= 0 ? '+' : '') + v.toFixed(2) + '%'; }
+
+// ══════════════════════════════════════════════
+// 模式切换
+// ══════════════════════════════════════════════
+function toggleMode() {
+  if (engineRunning) { toast('请先停止引擎再切换模式', 'warn'); return; }
+  isLiveMode = !isLiveMode;
+  const tog = document.getElementById('mode-toggle');
+  const lbl = document.getElementById('mode-label');
+  const badge = document.getElementById('mode-badge');
+  const desc = document.getElementById('mode-desc');
+  tog.className = 'toggle' + (isLiveMode ? ' on' : '');
+  if (isLiveMode) {
+    lbl.textContent = '实盘（真实资金）';
+    badge.className = 'mode-badge live';
+    badge.textContent = '⚠ 实盘';
+    desc.textContent = '使用Binance真实账户下单，请确保API Key已配置，风控参数合理。';
+    desc.style.color = 'var(--down)';
+    toast('⚠ 已切换实盘模式，将使用真实资金！', 'sell');
+  } else {
+    lbl.textContent = '模拟盘（安全测试）';
+    badge.className = 'mode-badge sim';
+    badge.textContent = '模拟盘';
+    desc.textContent = '使用真实行情 + 虚拟资金，无任何风险。';
+    desc.style.color = 'var(--text3)';
+    toast('已切换模拟盘模式', 'info');
+  }
+}
+
+function toggleAI() {
+  useAI = !useAI;
+  const tog = document.getElementById('ai-toggle');
+  tog.className = 'toggle' + (useAI ? ' on' : '');
+  log(useAI ? '✦ Claude AI 决策已启用' : '✦ Claude AI 决策已关闭', 'ai');
+}
+
+function toggleStrategy(name) {
+  strategies[name] = !strategies[name];
+  const tog = document.getElementById(name + '-toggle');
+  tog.className = 'toggle' + (strategies[name] ? ' on' : '');
+  log(`策略 [${name.toUpperCase()}] ${strategies[name] ? '已启用' : '已关闭'}`, 'info');
+}
+
+// ══════════════════════════════════════════════
+// API Key 管理
+// ══════════════════════════════════════════════
+function saveBNKey() {
+  bnKey = document.getElementById('bn-key').value.trim();
+  bnSecret = document.getElementById('bn-secret').value.trim();
+  claudeKey = document.getElementById('claude-key').value.trim();
+  localStorage.setItem('bnKey', bnKey);
+  localStorage.setItem('bnSecret', bnSecret);
+  localStorage.setItem('claudeKey', claudeKey);
+  toast('API Key 已保存', 'info');
+  log('API Key 已保存', 'info');
+}
+
+async function testBNKey() {
+  if (!bnKey) { toast('请先填写 Binance API Key', 'warn'); return; }
+  try {
+    const ts = Date.now();
+    const params = `timestamp=${ts}`;
+    const sig = await hmacSHA256(bnSecret, params);
+    const r = await fetch(`https://api.binance.com/api/v3/account?${params}&signature=${sig}`, {
+      headers: { 'X-MBX-APIKEY': bnKey }
+    });
+    const d = await r.json();
+    if (d.balances) {
+      const usdt = d.balances.find(b => b.asset === 'USDT');
+      toast(`✅ 连接成功！USDT余额: ${parseFloat(usdt?.free || 0).toFixed(2)}`, 'buy');
+      log(`Binance API 连接成功，USDT余额: ${parseFloat(usdt?.free || 0).toFixed(2)}`, 'buy');
+    } else {
+      toast('❌ 连接失败: ' + (d.msg || '未知错误'), 'sell');
+    }
+  } catch (e) {
+    toast('❌ 连接失败: ' + e.message, 'sell');
+  }
+}
+
+// HMAC-SHA256 签名（Binance 下单需要）
+async function hmacSHA256(secret, message) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(message));
+  return Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// ══════════════════════════════════════════════
+// 获取实时价格
+// ══════════════════════════════════════════════
+async function fetchPrices(symbols) {
+  try {
+    const syms = symbols.map(s => '"' + s + '"').join(',');
+    const r = await fetch(`https://api.binance.com/api/v3/ticker/price?symbols=[${syms}]`);
+    const data = await r.json();
+    data.forEach(d => { prices[d.symbol] = parseFloat(d.price); });
+    return true;
+  } catch (e) {
+    log('⚠ 价格获取失败: ' + e.message, 'warn');
+    return false;
+  }
+}
+
+// ══════════════════════════════════════════════
+// K线数据（用于技术指标）
+// ══════════════════════════════════════════════
+async function fetchKlines(symbol, interval = '15m', limit = 100) {
+  try {
+    const r = await fetch(`https://api.binance.com/api/v3/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`);
+    const data = await r.json();
+    const closes = data.map(k => parseFloat(k[4]));
+    klineCache[symbol] = closes;
+    return closes;
+  } catch (e) {
+    return klineCache[symbol] || [];
+  }
+}
+
+// ══════════════════════════════════════════════
+// 技术指标计算
+// ══════════════════════════════════════════════
+function calcMA(closes, period) {
+  if (closes.length < period) return null;
+  const slice = closes.slice(-period);
+  return slice.reduce((a, b) => a + b, 0) / period;
+}
+
+function calcEMA(closes, period) {
+  if (closes.length < period) return null;
+  const k = 2 / (period + 1);
+  let ema = closes.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  for (let i = period; i < closes.length; i++) ema = closes[i] * k + ema * (1 - k);
+  return ema;
+}
+
+function calcRSI(closes, period = 14) {
+  if (closes.length < period + 1) return null;
+  const recent = closes.slice(-(period + 1));
+  let gains = 0, losses = 0;
+  for (let i = 1; i < recent.length; i++) {
+    const diff = recent[i] - recent[i - 1];
+    if (diff > 0) gains += diff; else losses -= diff;
+  }
+  const avgGain = gains / period, avgLoss = losses / period;
+  if (avgLoss === 0) return 100;
+  const rs = avgGain / avgLoss;
+  return 100 - (100 / (1 + rs));
+}
+
+function calcMACD(closes) {
+  const fast = parseInt(document.getElementById('macd-fast').value);
+  const slow = parseInt(document.getElementById('macd-slow').value);
+  const signal = parseInt(document.getElementById('macd-signal').value);
+  const emaFast = calcEMA(closes, fast);
+  const emaSlow = calcEMA(closes, slow);
+  if (!emaFast || !emaSlow) return null;
+  const macdLine = emaFast - emaSlow;
+  // Simplified signal line
+  return { macd: macdLine, signal: macdLine * 0.9, histogram: macdLine * 0.1 };
+}
+
+function getIndicators(symbol, closes) {
+  const maFast = parseInt(document.getElementById('ma-fast').value);
+  const maSlow = parseInt(document.getElementById('ma-slow').value);
+  const rsiPeriod = parseInt(document.getElementById('rsi-period').value);
+  const ma5 = calcMA(closes, maFast);
+  const ma20 = calcMA(closes, maSlow);
+  const rsi = calcRSI(closes, rsiPeriod);
+  const macd = calcMACD(closes);
+  const price = closes[closes.length - 1];
+  return { price, ma5, ma20, rsi, macd };
+}
+
+// ══════════════════════════════════════════════
+// 技术指标信号
+// ══════════════════════════════════════════════
+function getTechSignal(ind) {
+  let buySignals = 0, sellSignals = 0, total = 0;
+  // MA
+  if (strategies.ma && ind.ma5 && ind.ma20) {
+    total++;
+    if (ind.ma5 > ind.ma20) buySignals++; else sellSignals++;
+  }
+  // RSI
+  if (strategies.rsi && ind.rsi !== null) {
+    const low = parseInt(document.getElementById('rsi-low').value);
+    const high = parseInt(document.getElementById('rsi-high').value);
+    total++;
+    if (ind.rsi < low) buySignals++;
+    else if (ind.rsi > high) sellSignals++;
+  }
+  // MACD
+  if (strategies.macd && ind.macd) {
+    total++;
+    if (ind.macd.macd > ind.macd.signal) buySignals++; else sellSignals++;
+  }
+  if (total === 0) return 'HOLD';
+  if (buySignals > sellSignals && buySignals / total >= 0.6) return 'BUY';
+  if (sellSignals > buySignals && sellSignals / total >= 0.6) return 'SELL';
+  return 'HOLD';
+}
+
+// ══════════════════════════════════════════════
+// Claude AI 决策
+// ══════════════════════════════════════════════
+async function getAIDecision(symbol, ind, techSignal) {
+  if (!claudeKey) { log('⚠ 未配置 Claude API Key，跳过AI决策', 'warn'); return null; }
+  const prompt = document.getElementById('ai-prompt').value;
+  const context = `
+标的: ${symbol}
+当前价格: $${ind.price?.toFixed(4)}
+MA${document.getElementById('ma-fast').value}: ${ind.ma5?.toFixed(4) || 'N/A'}
+MA${document.getElementById('ma-slow').value}: ${ind.ma20?.toFixed(4) || 'N/A'}
+RSI(${document.getElementById('rsi-period').value}): ${ind.rsi?.toFixed(2) || 'N/A'}
+MACD: ${ind.macd?.macd?.toFixed(6) || 'N/A'}
+技术指标综合信号: ${techSignal}
+持仓情况: ${account.positions[symbol] ? '持有 ' + account.positions[symbol].qty + ' 个' : '空仓'}
+可用资金: $${account.cash.toFixed(2)}
+`;
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': claudeKey,
+        'anthropic-version': '2023-06-01'
+      },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 300,
+        messages: [{ role: 'user', content: prompt + '\n\n市场数据:\n' + context }]
+      })
+    });
+    const data = await r.json();
+    const text = data.content?.[0]?.text || '';
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) return null;
+    const decision = JSON.parse(jsonMatch[0]);
+    account.aiDecisions++;
+    log(`✦ AI [${symbol}] → ${decision.action} 置信度:${decision.confidence}% | ${decision.reason}`, 'ai');
+    return decision;
+  } catch (e) {
+    log(`⚠ AI决策失败 [${symbol}]: ${e.message}`, 'warn');
+    return null;
+  }
+}
+
+// ══════════════════════════════════════════════
+// 下单逻辑
+// ══════════════════════════════════════════════
+async function placeOrder(symbol, side, amountPct, reason) {
+  const price = prices[symbol];
+  if (!price) { log(`⚠ 无法获取 ${symbol} 价格`, 'warn'); return; }
+
+  const maxPos = parseInt(document.getElementById('max-pos').value) / 100;
+  const pct = Math.min(amountPct / 100, maxPos);
+  const usdtAmount = account.cash * pct;
+
+  if (side === 'BUY') {
+    if (usdtAmount < 10) { log(`⚠ 可用余额不足，跳过买入 ${symbol}`, 'warn'); return; }
+    if (account.positions[symbol]) { log(`⚠ ${symbol} 已有持仓，跳过`, 'warn'); return; }
+    const qty = usdtAmount / price;
+    const fee = usdtAmount * 0.001;
+    const sl = price * (1 - parseInt(document.getElementById('stop-loss').value) / 100);
+    const tp = price * (1 + parseInt(document.getElementById('take-profit').value) / 100);
+
+    if (!isLiveMode) {
+      // 模拟下单
+      account.cash -= (usdtAmount + fee);
+      account.positions[symbol] = { qty, entryPrice: price, sl, tp, value: usdtAmount };
+      recordOrder(symbol, 'BUY', qty, price, usdtAmount, fee, 0, reason);
+      log(`▲ 买入 ${symbol} | 数量:${qty.toFixed(6)} | 价格:$${price.toFixed(4)} | 金额:$${usdtAmount.toFixed(2)}`, 'buy');
+      toast(`▲ 买入 ${symbol} $${usdtAmount.toFixed(0)}`, 'buy');
+    } else {
+      // 实盘下单
+      await livePlaceOrder(symbol, 'BUY', qty);
+    }
+  } else if (side === 'SELL') {
+    const pos = account.positions[symbol];
+    if (!pos) { log(`⚠ ${symbol} 无持仓，无法卖出`, 'warn'); return; }
+    const value = pos.qty * price;
+    const fee = value * 0.001;
+    const pnl = (price - pos.entryPrice) * pos.qty - fee;
+
+    if (!isLiveMode) {
+      account.cash += (value - fee);
+      if (pnl > 0) account.wins++; else account.losses++;
+      account.dailyPnl += pnl;
+      account.totalPnl += pnl;
+      delete account.positions[symbol];
+      recordOrder(symbol, 'SELL', pos.qty, price, value, fee, pnl, reason);
+      log(`▼ 卖出 ${symbol} | 价格:$${price.toFixed(4)} | 盈亏:${fmtPnl(pnl)}`, pnl >= 0 ? 'buy' : 'sell');
+      toast(`▼ 卖出 ${symbol} 盈亏 ${fmtPnl(pnl)}`, pnl >= 0 ? 'buy' : 'sell');
+    } else {
+      await livePlaceOrder(symbol, 'SELL', pos.qty);
+    }
+  }
+  account.todayTrades++;
+  saveAccount();
+  renderAll();
+}
+
+async function livePlaceOrder(symbol, side, qty) {
+  try {
+    const ts = Date.now();
+    const qtyStr = qty.toFixed(6);
+    const params = `symbol=${symbol}&side=${side}&type=MARKET&quantity=${qtyStr}&timestamp=${ts}`;
+    const sig = await hmacSHA256(bnSecret, params);
+    const r = await fetch(`https://api.binance.com/api/v3/order?${params}&signature=${sig}`, {
+      method: 'POST',
+      headers: { 'X-MBX-APIKEY': bnKey }
+    });
+    const d = await r.json();
+    if (d.orderId) {
+      log(`✅ 实盘下单成功 ${side} ${symbol} | 订单ID: ${d.orderId}`, side === 'BUY' ? 'buy' : 'sell');
+      toast(`✅ 实盘 ${side} ${symbol} 成功`, side === 'BUY' ? 'buy' : 'sell');
+    } else {
+      log(`❌ 下单失败: ${d.msg}`, 'warn');
+      toast(`❌ 下单失败: ${d.msg}`, 'sell');
+    }
+  } catch (e) {
+    log(`❌ 实盘下单异常: ${e.message}`, 'warn');
+  }
+}
+
+function recordOrder(symbol, side, qty, price, amount, fee, pnl, reason) {
+  account.orders.unshift({
+    time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+    symbol, side, qty, price, amount, fee, pnl, reason
+  });
+  if (account.orders.length > 200) account.orders.pop();
+}
+
+// ══════════════════════════════════════════════
+// 止损/止盈检查
+// ══════════════════════════════════════════════
+function checkSLTP() {
+  for (const [symbol, pos] of Object.entries(account.positions)) {
+    const price = prices[symbol];
+    if (!price) continue;
+    if (price <= pos.sl) {
+      log(`🛑 止损触发 ${symbol} | 当前价:$${price.toFixed(4)} ≤ 止损价:$${pos.sl.toFixed(4)}`, 'warn');
+      placeOrder(symbol, 'SELL', 100, '止损');
+    } else if (price >= pos.tp) {
+      log(`🎯 止盈触发 ${symbol} | 当前价:$${price.toFixed(4)} ≥ 止盈价:$${pos.tp.toFixed(4)}`, 'buy');
+      placeOrder(symbol, 'SELL', 100, '止盈');
+    }
+  }
+}
+
+// ══════════════════════════════════════════════
+// 主引擎循环
+// ══════════════════════════════════════════════
+async function runEngine() {
+  const syms = document.getElementById('watch-syms').value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
+  log(`🔄 引擎运行中，监控标的: ${syms.join(', ')}`, 'info');
+
+  // 每日亏损检查
+  const dailyLossLimit = parseInt(document.getElementById('max-daily-loss').value) / 100;
+  if (account.dailyPnl < -(account.startOfDayEquity * dailyLossLimit)) {
+    log(`🚨 今日亏损达到上限 ${(dailyLossLimit * 100).toFixed(0)}%，停止引擎`, 'warn');
+    toast('🚨 触发每日亏损上限，引擎自动停止', 'sell');
+    stopEngine();
+    return;
+  }
+
+  await fetchPrices(syms);
+  checkSLTP();
+
+  const signalMode = document.getElementById('signal-mode').value;
+  const minConf = parseInt(document.getElementById('ai-min-conf').value);
+
+  for (const sym of syms) {
+    const closes = await fetchKlines(sym, '15m', 100);
+    if (closes.length < 20) { log(`⚠ ${sym} K线数据不足，跳过`, 'warn'); continue; }
+    const ind = getIndicators(sym, closes);
+    const techSig = getTechSignal(ind);
+
+    let finalAction = 'HOLD';
+    let aiDecision = null;
+    let aiConf = 0;
+
+    if (useAI && strategies.claude) {
+      aiDecision = await getAIDecision(sym, ind, techSig);
+      if (aiDecision) aiConf = aiDecision.confidence || 0;
+    }
+
+    if (signalMode === 'ai_only' && aiDecision) {
+      finalAction = aiConf >= minConf ? aiDecision.action : 'HOLD';
+    } else if (signalMode === 'tech_only') {
+      finalAction = techSig;
+    } else {
+      // 共同确认：技术指标 + AI 都同意才执行
+      if (aiDecision && aiConf >= minConf && aiDecision.action === techSig && techSig !== 'HOLD') {
+        finalAction = techSig;
+      } else if (!useAI || !strategies.claude) {
+        finalAction = techSig;
+      }
+    }
+
+    // 记录信号
+    const sigRecord = {
+      time: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+      symbol: sym, signal: finalAction,
+      confidence: aiConf,
+      amountPct: aiDecision?.amount_pct || 10,
+      indicators: `MA:${techSig} RSI:${ind.rsi?.toFixed(1) || '—'}`,
+      reason: aiDecision?.reason || (techSig === finalAction ? '技术指标' : '信号不一致'),
+      executed: finalAction !== 'HOLD'
+    };
+    account.signals.unshift(sigRecord);
+    if (account.signals.length > 100) account.signals.pop();
+
+    if (finalAction === 'BUY') {
+      await placeOrder(sym, 'BUY', aiDecision?.amount_pct || 10, sigRecord.reason);
+    } else if (finalAction === 'SELL') {
+      await placeOrder(sym, 'SELL', 100, sigRecord.reason);
+    } else {
+      log(`◆ [${sym}] 信号:HOLD | RSI:${ind.rsi?.toFixed(1)} | MA:${techSig}`, 'info');
+    }
+  }
+
+  updateEquity();
+  renderAll();
+  saveAccount();
+}
+
+function updateEquity() {
+  let posVal = 0;
+  for (const [sym, pos] of Object.entries(account.positions)) {
+    const p = prices[sym] || pos.entryPrice;
+    posVal += pos.qty * p;
+  }
+  account.equity = account.cash + posVal;
+  account.dailyPnl = account.equity - account.startOfDayEquity;
+}
+
+// ══════════════════════════════════════════════
+// 引擎控制
+// ══════════════════════════════════════════════
+function startEngine() {
+  if (engineRunning) return;
+  if (isLiveMode && (!bnKey || !bnSecret)) {
+    toast('实盘模式需要先配置 Binance API Key', 'warn');
+    return;
+  }
+  engineRunning = true;
+  document.getElementById('engine-status').className = 'engine-status running';
+  document.getElementById('engine-status').textContent = '● 引擎运行中';
+  document.getElementById('btn-start').disabled = true;
+  document.getElementById('btn-stop').disabled = false;
+  document.getElementById('ov-engine-stat').textContent = '运行中';
+  document.getElementById('ov-engine-stat').className = 'stat-v up';
+  log('🚀 AI 交易引擎已启动 | 模式: ' + (isLiveMode ? '⚠ 实盘' : '模拟盘'), isLiveMode ? 'warn' : 'buy');
+  toast('🚀 引擎已启动', 'buy');
+
+  const intervalMs = parseInt(document.getElementById('ai-interval').value) * 60 * 1000;
+  runEngine();
+  engineTimer = setInterval(runEngine, intervalMs);
+  startCountdown(intervalMs);
+}
+
+function stopEngine() {
+  engineRunning = false;
+  if (engineTimer) { clearInterval(engineTimer); engineTimer = null; }
+  if (nextRunTimer) { clearInterval(nextRunTimer); nextRunTimer = null; }
+  document.getElementById('engine-status').className = 'engine-status stopped';
+  document.getElementById('engine-status').textContent = '● 引擎停止';
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-stop').disabled = true;
+  document.getElementById('ov-engine-stat').textContent = '已停止';
+  document.getElementById('ov-engine-stat').className = 'stat-v muted';
+  document.getElementById('ov-next-run').textContent = '—';
+  log('■ 引擎已停止', 'warn');
+  toast('引擎已停止', 'info');
+}
+
+function startCountdown(intervalMs) {
+  let remaining = intervalMs / 1000;
+  if (nextRunTimer) clearInterval(nextRunTimer);
+  nextRunTimer = setInterval(() => {
+    remaining--;
+    if (remaining <= 0) remaining = intervalMs / 1000;
+    const m = Math.floor(remaining / 60), s = remaining % 60;
+    document.getElementById('ov-next-run').textContent = `下次运行: ${m}:${s.toString().padStart(2, '0')}`;
+  }, 1000);
+}
+
+// ══════════════════════════════════════════════
+// 渲染
+// ══════════════════════════════════════════════
+function renderAll() {
+  updateEquity();
+  renderOverview();
+  renderPositions();
+  renderOrders();
+  renderSignals();
+}
+
+function renderOverview() {
+  const pnl = account.dailyPnl;
+  const pnlPct = (account.startOfDayEquity > 0) ? (pnl / account.startOfDayEquity * 100) : 0;
+  const totalPnl = account.totalPnl;
+  const totalPct = (INIT_CAPITAL > 0) ? (totalPnl / INIT_CAPITAL * 100) : 0;
+  const total = account.wins + account.losses;
+  const winRate = total > 0 ? (account.wins / total * 100).toFixed(1) + '%' : '—';
+
+  document.getElementById('ov-equity').textContent = '$' + account.equity.toFixed(2);
+  document.getElementById('ov-equity').className = 'stat-v ' + pnlClass(pnl);
+  document.getElementById('ov-pnl').textContent = fmtPnl(pnl);
+  document.getElementById('ov-pnl').className = 'stat-v ' + pnlClass(pnl);
+  document.getElementById('ov-pnl-pct').textContent = fmtPct(pnlPct);
+  document.getElementById('ov-pnl-pct').className = 'stat-s ' + pnlClass(pnl);
+  document.getElementById('ov-total-pnl').textContent = fmtPnl(totalPnl);
+  document.getElementById('ov-total-pnl').className = 'stat-v ' + pnlClass(totalPnl);
+  document.getElementById('ov-total-pct').textContent = fmtPct(totalPct);
+  document.getElementById('ov-total-pct').className = 'stat-s ' + pnlClass(totalPnl);
+  document.getElementById('ov-winrate').textContent = winRate;
+  document.getElementById('ov-trades').textContent = total + '笔交易';
+  document.getElementById('ov-cash').textContent = '$' + account.cash.toFixed(2);
+
+  let posVal = 0;
+  for (const [sym, pos] of Object.entries(account.positions)) {
+    posVal += pos.qty * (prices[sym] || pos.entryPrice);
+  }
+  document.getElementById('ov-pos-val').textContent = '$' + posVal.toFixed(2);
+  document.getElementById('ov-pos-count').textContent = Object.keys(account.positions).length;
+  document.getElementById('ov-today-trades').textContent = account.todayTrades;
+
+  // Risk bars
+  const lossLimit = parseInt(document.getElementById('max-daily-loss').value);
+  const lossPct = account.startOfDayEquity > 0 ? Math.abs(Math.min(0, pnl) / account.startOfDayEquity * 100) : 0;
+  document.getElementById('risk-loss-bar').style.width = Math.min(100, lossPct / lossLimit * 100) + '%';
+  document.getElementById('risk-loss-pct').textContent = lossPct.toFixed(1) + '%';
+  document.getElementById('risk-loss-limit').textContent = lossLimit + '%';
+  document.getElementById('risk-pos-bar').style.width = Math.min(100, (posVal / account.equity) * 100) + '%';
+  document.getElementById('risk-pos-pct').textContent = account.equity > 0 ? (posVal / account.equity * 100).toFixed(1) + '%' : '0%';
+  document.getElementById('risk-ai-count').textContent = account.aiDecisions;
+
+  // Signal summary
+  const recentSigs = account.signals.slice(0, 8);
+  document.getElementById('tbody-signals-ov').innerHTML = recentSigs.length
+    ? recentSigs.map(s => `<tr>
+        <td><span class="sym">${s.symbol.replace('USDT', '')}</span></td>
+        <td class="muted">$${(prices[s.symbol] || 0).toFixed(4)}</td>
+        <td><span class="sig ${s.signal}">${s.signal}</span></td>
+        <td class="${s.confidence >= 70 ? 'up' : s.confidence >= 50 ? 'warn' : 'muted'}">${s.confidence || '—'}%</td>
+        <td class="muted">${s.amountPct || '—'}%</td>
+        <td class="muted" style="max-width:200px;overflow:hidden;text-overflow:ellipsis">${s.reason}</td>
+        <td class="muted">${s.time}</td></tr>`).join('')
+    : '<tr class="empty-row"><td colspan="7">等待AI信号...</td></tr>';
+}
+
+function renderPositions() {
+  const rows = Object.entries(account.positions).map(([sym, pos]) => {
+    const price = prices[sym] || pos.entryPrice;
+    const value = pos.qty * price;
+    const pnl = (price - pos.entryPrice) * pos.qty;
+    const pnlPct = (price - pos.entryPrice) / pos.entryPrice * 100;
+    return `<tr>
+      <td><span class="sym">${sym.replace('USDT', '')}</span><div class="sub">${sym}</div></td>
+      <td><span class="sig BUY">多</span></td>
+      <td class="muted">${pos.qty.toFixed(6)}</td>
+      <td class="muted">$${pos.entryPrice.toFixed(4)}</td>
+      <td>$${price.toFixed(4)}</td>
+      <td class="muted">$${value.toFixed(2)}</td>
+      <td class="${pnlClass(pnl)}">${fmtPnl(pnl)}<div class="sub ${pnlClass(pnl)}">${fmtPct(pnlPct)}</div></td>
+      <td class="down">$${pos.sl.toFixed(4)}</td>
+      <td class="up">$${pos.tp.toFixed(4)}</td>
+      <td><button class="btn red" onclick="placeOrder('${sym}','SELL',100,'手动平仓')" style="padding:3px 8px;font-size:10px">平仓</button></td>
+    </tr>`;
+  });
+  document.getElementById('tbody-positions').innerHTML = rows.length ? rows.join('') : '<tr class="empty-row"><td colspan="10">暂无持仓</td></tr>';
+}
+
+function renderOrders() {
+  const rows = account.orders.slice(0, 50).map(o => `<tr>
+    <td class="muted">${o.time}</td>
+    <td><span class="sym">${o.symbol.replace('USDT', '')}</span></td>
+    <td><span class="sig ${o.side}">${o.side === 'BUY' ? '买入' : '卖出'}</span></td>
+    <td class="muted">${o.qty.toFixed(6)}</td>
+    <td class="muted">$${o.price.toFixed(4)}</td>
+    <td class="muted">$${o.amount.toFixed(2)}</td>
+    <td class="muted">$${o.fee.toFixed(4)}</td>
+    <td class="${pnlClass(o.pnl)}">${o.side === 'SELL' ? fmtPnl(o.pnl) : '—'}</td>
+    <td class="muted" style="font-size:10px">${o.reason}</td>
+  </tr>`);
+  document.getElementById('tbody-orders').innerHTML = rows.length ? rows.join('') : '<tr class="empty-row"><td colspan="9">暂无成交记录</td></tr>';
+}
+
+function renderSignals() {
+  const rows = account.signals.slice(0, 50).map(s => `<tr>
+    <td class="muted">${s.time}</td>
+    <td><span class="sym">${s.symbol.replace('USDT', '')}</span></td>
+    <td><span class="sig ${s.signal}">${s.signal}</span></td>
+    <td class="${s.confidence >= 70 ? 'up' : s.confidence >= 50 ? 'warn' : 'muted'}">${s.confidence || '—'}%</td>
+    <td class="muted">${s.amountPct || '—'}%</td>
+    <td class="muted" style="font-size:10px">${s.indicators}</td>
+    <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;font-size:10px;color:var(--text2)">${s.reason}</td>
+    <td>${s.executed ? '<span style="color:var(--up)">✓ 已执行</span>' : '<span style="color:var(--text3)">— 观望</span>'}</td>
+  </tr>`);
+  document.getElementById('tbody-signals').innerHTML = rows.length ? rows.join('') : '<tr class="empty-row"><td colspan="8">等待AI生成信号...</td></tr>';
+}
+
+function saveAccount() {
+  localStorage.setItem('simAccount', JSON.stringify(account));
+}
+
+// 初始渲染
+renderAll();
+log('系统初始化完成 | 模拟盘模式 | 等待启动引擎', 'info');
+</script>
+</body>
+</html>
